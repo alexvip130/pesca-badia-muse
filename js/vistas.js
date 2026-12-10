@@ -7,6 +7,7 @@ import { formularioSalida, activarSalida } from './compartir.js';
 import { htmlResumen, htmlPlan, notaHtml, notaTexto, listaFactores, AYUDA_NOTA, mejorRato } from './resumen.js';
 import { htmlJornada, jornadaActiva } from './jornada.js';
 import { htmlPortada, avisoTormenta } from './portada.js';
+import { htmlAsistente } from './asistente.js';
 import { indiceHoraElegida, tituloHora, htmlTiraHoras, htmlMetricas } from './horas.js';
 import { olaEnPuesto, estadoAgua } from './estimaciones.js';
 import { esFavorito } from './favoritos.js';
@@ -84,7 +85,7 @@ export function renderHoy(el, { alRecargar, alAbrirZona, alAbrirEspecie, alRefre
     if (estado.cargandoTiempo) html += `<div class="vacio">Cargando la previsión de viento y mar…</div>`;
     else
       html += `<div class="callout c-warn"><strong>Sin previsión</strong><span>${esc(estado.errorTiempo || 'No se pudo cargar la previsión.')} Comprueba la conexión y pulsa Actualizar.</span></div>`;
-  } else html += htmlPortada();
+  } else html += htmlAsistente() + htmlPortada();
 
   // Lo demás, plegado: no se borra nada, pero no satura la portada.
   html += `<details class="mas-detalle" ${estado.masDetalle ? 'open' : ''}><summary>Más detalle</summary><div class="stack mas-detalle-cuerpo">`;
@@ -233,6 +234,61 @@ export function renderHoy(el, { alRecargar, alAbrirZona, alAbrirEspecie, alRefre
       el.querySelectorAll('[data-hora]').forEach((x) => x.setAttribute('aria-pressed', String(Number(x.dataset.hora) === s[i].t)));
     })
   );
+  const asis = () => estado.asistente || (estado.asistente = { origenTipo: 'isla', municipio: '', tiempo: 'medio', hecho: false, posicion: null, error: null });
+  el.querySelectorAll('[data-asis-origen]').forEach((b) =>
+    b.addEventListener('click', () => {
+      const a = asis();
+      a.origenTipo = b.dataset.asisOrigen;
+      a.error = null;
+      if (a.origenTipo !== 'posicion' || a.posicion) return repintar('asistente');
+      if (!('geolocation' in navigator)) {
+        a.error = 'Este navegador no da la ubicación: elige un municipio.';
+        a.origenTipo = 'municipio';
+        return repintar('asistente');
+      }
+      b.disabled = true;
+      b.textContent = 'Buscando…';
+      navigator.geolocation.getCurrentPosition(
+        (pos) => {
+          a.posicion = { lat: pos.coords.latitude, lon: pos.coords.longitude };
+          estado.cerca = { ...a.posicion, precision: pos.coords.accuracy, ts: Date.now() };
+          repintar('asistente');
+        },
+        () => {
+          a.error = 'Sin permiso de ubicación: elige un municipio.';
+          a.origenTipo = 'municipio';
+          repintar('asistente');
+        },
+        { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+      );
+    })
+  );
+  el.querySelector('#asis-municipio')?.addEventListener('change', (ev) => {
+    asis().municipio = ev.target.value;
+  });
+  el.querySelectorAll('[data-asis-tecnica]').forEach((b) =>
+    b.addEventListener('click', () => {
+      estado.tecnica = b.dataset.asisTecnica;
+      repintar('asistente');
+      alTecnica?.();
+    })
+  );
+  el.querySelectorAll('[data-asis-tiempo]').forEach((b) =>
+    b.addEventListener('click', () => {
+      asis().tiempo = b.dataset.asisTiempo;
+      repintar('asistente');
+    })
+  );
+  el.querySelector('[data-asis-ver]')?.addEventListener('click', () => {
+    const a = asis();
+    if (a.origenTipo === 'municipio' && !a.municipio) {
+      a.error = 'Elige primero el municipio desde el que sales.';
+    } else {
+      a.error = null;
+      a.hecho = true;
+    }
+    repintar('asistente');
+  });
   el.querySelectorAll('[data-momento]').forEach((b) =>
     b.addEventListener('click', () => {
       estado.momento = b.dataset.momento;

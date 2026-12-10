@@ -180,6 +180,13 @@ main { grid-area: main; position: relative; min-height: 0; overflow: hidden; }
 }
 
 
+
+/* Asistente «¿Dónde pesco hoy?» */
+.asistente { gap: 14px; }
+.lista-asistente { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+button.asistente-item { width: 100%; text-align: left; font: inherit; cursor: pointer; align-items: stretch; }
+button.asistente-item:hover, button.asistente-item:focus-visible { border-color: var(--sea); }
+
 /* Buscador, filtros y lista sincronizada del mapa */
 .map-panel {
   position: absolute; z-index: 850; left: max(10px, env(safe-area-inset-left, 0px)); top: 58px;
