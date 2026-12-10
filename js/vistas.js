@@ -11,7 +11,7 @@ import { htmlAsistente } from './asistente.js';
 import { indiceHoraElegida, tituloHora, htmlTiraHoras, htmlMetricas } from './horas.js';
 import { olaEnPuesto, estadoAgua } from './estimaciones.js';
 import { esFavorito } from './favoritos.js';
-import { esc, num, hora, horaCorta, fechaLarga, fechaCorta, enlace, badge, TECNICAS, TIPOS_ZONA, MESES_LARGOS, mesActual, mesDiaMadrid, plano, safeUrl, AVISOS, restriccionAhora, enTemporada, esRecomendable, legalidadAhora, etiquetaEstadoZona } from './ui.js';
+import { esc, num, hora, horaCorta, fechaLarga, fechaCorta, enlace, badge, TECNICAS, TIPOS_ZONA, MESES_LARGOS, mesActual, mesDiaMadrid, plano, safeUrl, AVISOS, restriccionAhora, enTemporada, esRecomendable, legalidadAhora, etiquetaEstadoZona, estadoVerificacion } from './ui.js';
 import { rumbo, indiceAhora, evaluar, TEXTO_SEMAFORO, TEXTO_EXPOSICION } from './tiempo.js';
 import { sol, luna, iconoLuna } from './astro.js';
 import * as diario from './diario.js';
@@ -188,7 +188,7 @@ export function renderHoy(el, { alRecargar, alAbrirZona, alAbrirEspecie, alRefre
   </section>`;
 
   html += `</div></details>`;
-  html += `<p class="disclaimer">Datos meteorológicos de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0). Son modelos, no medidas de una boya: pueden fallar, sobre todo con tormentas de verano. La marea aquí es pequeña (10 a 30 cm) y la app no la usa. Los semáforos y el orden de zonas son criterios propios de la app.</p></div>`;
+  html += `<p class="disclaimer">Pesca Badia: app personal sin ánimo comercial. Datos de zonas revisados el ${esc(estado.meta?.zonas || '—')}; la información de pesca procede de pescadores y webs citadas en cada ficha y no está comprobada sobre el terreno. Datos meteorológicos de <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo.com</a> (CC BY 4.0)${estado.tiempo ? `, previsión actualizada a las ${hora(new Date(estado.tiempo.ts))}` : ''}. Son modelos, no medidas de una boya: pueden fallar, sobre todo con tormentas de verano. La marea aquí es pequeña (10 a 30 cm) y la app no la usa. ${AYUDA_NOTA} Los semáforos y el orden de zonas son criterios propios de la app, no oficiales.</p></div>`;
   const scrolls = ['.hourly', '.seg-scroll'].map((sel) => [sel, el.querySelector(sel)?.scrollLeft || 0]);
   el.innerHTML = html;
   for (const [sel, x] of scrolls) if (x) { const n = el.querySelector(sel); if (n) n.scrollLeft = x; }
@@ -511,10 +511,13 @@ export function renderZona(z, { alApuntar }) {
       const t = (ficha && tallaDe(ficha)) || tallaPorNombre(e.especie);
       const ta = tallaAplicable(t, Boolean(z.en_reserva));
       const etiqueta = ta ? `mín. ${num(ta.cm)} cm${ta.reserva ? ' (reserva)' : ''}` : t && t.texto ? t.texto : '';
-      return `<li class="entry"><span><strong>${esc(e.especie)}</strong>${e.epoca ? ` <span class="muted small">· ${esc(e.epoca)}</span>` : ''}</span><span class="talla" style="font-size:.95rem">${esc(etiqueta)}</span></li>`;
+      const meses = ficha?.meses?.length ? `mejores meses: ${ficha.meses.map((m) => MESES_LARGOS[m - 1]).join(', ')}` : '';
+      return `<li class="entry"><span><strong>${esc(e.especie)}</strong>${e.epoca ? ` <span class="muted small">· ${esc(e.epoca)}</span>` : ''}${meses ? ` <span class="muted small">· ${esc(meses)}</span>` : ''}</span><span class="talla" style="font-size:.95rem">${esc(etiqueta)}</span></li>`;
     })
     .join('');
-  const fuentes = (z.fuentes || []).map((f) => `<span>${enlace(f.url)}${f.resumen ? ` — ${esc(f.resumen)}` : ''}</span>`).join('');
+  const fuentes = (z.fuentes || [])
+    .map((f) => (typeof f === 'string' ? `<span>${enlace(f)}</span>` : `<span>${enlace(f.url)}${f.resumen ? ` — ${esc(f.resumen)}` : ''}</span>`))
+    .join('');
   const como = `https://www.google.com/maps/dir/?api=1&destination=${z.lat},${z.lon}`;
   const activa = ['ahora', 'dias', 'zona'].includes(estado.fichaTab) ? estado.fichaTab : 'ahora';
   const PESTANAS_FICHA = [['ahora', 'Ahora'], ['dias', 'Próximos días'], ['zona', 'La zona']];
@@ -540,17 +543,24 @@ export function renderZona(z, { alApuntar }) {
     ${panel('ahora', `${htmlResumen(z, s)}${htmlPlan(z, s)}${ahoraHtml}${especies ? `<section class="stack"><h4>Especies citadas y tallas mínimas</h4><ul class="list">${especies}</ul>${z.en_reserva ? `<p class="small muted">Zona de reserva marina: se muestran sus tallas, que son mayores, y varias especies tienen cupo de 1 al día.</p>` : ''}</section>` : ''}`)}
     ${panel('dias', proximosDias(z) || '<div class="vacio">Hace falta la previsión para ver los próximos días.</div>')}
     ${panel('zona', `<dl class="facts">
+      <dt>Municipio</dt><dd>${esc(z.municipio || '—')}</dd>
+      <dt>Coordenadas</dt><dd><a href="https://www.google.com/maps/search/?api=1&query=${z.lat},${z.lon}" target="_blank" rel="noopener">${num(z.lat, 5)}, ${num(z.lon, 5)}</a>${z.coord_fuente ? ` <span class="muted small">(${esc(z.coord_fuente)})</span>` : ''}</dd>
+      <dt>Tipo de costa</dt><dd>${esc(TIPOS_ZONA[z.tipo] || z.tipo || '—')}</dd>
+      <dt>Dificultad</dt><dd>${esc({ facil: 'Fácil', media: 'Media', dificil: 'Difícil' }[z.dificultad] || z.dificultad || '—')}${z.principiantes ? ' · apta para principiantes' : ''}</dd>
+      <dt>Verificación</dt><dd>${esc(estadoVerificacion(z))} ${badge(z.confianza)}${estado.meta?.zonas ? ` <span class="muted small">Datos de zonas revisados el ${esc(estado.meta.zonas)}.</span>` : ''}</dd>
+      ${(z.tecnicas || []).length ? `<dt>Técnicas</dt><dd>${esc(z.tecnicas.map((t) => TECNICAS[t] || t).join(', '))}</dd>` : ''}
       ${z.fondo ? `<dt>Fondo</dt><dd>${esc(z.fondo)}</dd>` : ''}
       ${z.profundidad ? `<dt>Profundidad</dt><dd>${esc(z.profundidad)}</dd>` : ''}
-      ${r ? `<dt>Orientación</dt><dd>Mira al ${esc(r.nombre)} (${esc(r.abrev)}). Le entra mar con vientos de ese lado; con viento de tierra queda más abrigada. <span class="muted small">${z.mira_fuente === 'medida' ? 'Calculada con el relieve del fondo (EMODnet).' : ''}</span> ${badge('inferencia')}</dd>` : ''}
+      ${r ? `<dt>Orientación</dt><dd>Mira al ${esc(r.nombre)} (${esc(r.abrev)}). Le entra mar con vientos de ese lado; con viento de tierra queda más abrigada. <span class="muted small">${z.mira_fuente === 'medida' ? 'Calculada con el relieve del fondo (EMODnet).' : 'Orientación estimada.'}</span> ${badge('inferencia')}</dd>` : ''}
       ${medidasZona(z)}
       ${z.condiciones ? `<dt>Mejor con</dt><dd>${esc(z.condiciones)}</dd>` : ''}
-      ${z.acceso ? `<dt>Acceso</dt><dd>${esc(z.acceso)}</dd>` : ''}
+      ${z.acceso ? `<dt>Acceso</dt><dd>${esc(z.acceso)}</dd>` : '<dt>Acceso</dt><dd>Sin documentar todavía.</dd>'}
+      ${z.restricciones ? `<dt>Restricciones</dt><dd>${esc(z.restricciones)}${z.restricciones_url ? ` ${enlace(z.restricciones_url, 'Ver norma oficial')}` : ''}</dd>` : ''}
     </dl>
     ${experiencias.length ? `<section class="stack"><h4>Experiencias de pescadores locales</h4>${experiencias.map((x) => tarjetaExperiencia(x)).join('')}</section>` : ''}
     ${z.notas ? `<p class="muted small">${esc(z.notas)}</p>` : ''}
     ${fuentes || z.fuente_usuario ? `<section class="sources"><h4>Fuentes</h4>${z.fuente_usuario ? `<span>${esc(z.fuente_usuario)}</span>` : ''}${fuentes}</section>` : ''}
-    <p class="disclaimer">La información de pesca de cada zona sale de pescadores y webs citadas; no está comprobada sobre el terreno.</p>`)}
+    <p class="disclaimer">La información de pesca de cada zona sale de pescadores y webs citadas; no está comprobada sobre el terreno. Si hay diferencias, manda la norma oficial y la señalización del lugar.</p>`)}
     <div class="row">
       <a class="btn primary" href="${esc(como)}" target="_blank" rel="noopener">Cómo llegar</a>
       ${z.aviso === 'prohibido' || pescandoAqui || restriccionAhora(z)?.nivel === 'rojo' ? '' : `<button class="btn" type="button" data-jornada-empezar="${esc(z.id)}">Pescar aquí</button>`}
@@ -789,12 +799,13 @@ export function renderDiario(el, { zonaPreseleccionada = null, alCambiar } = {})
       : ''}
 
     <section class="card">
-      <h3>Copia de seguridad</h3>
-      <p class="small muted">El diario se guarda solo en este móvil. Si borras los datos del navegador, se pierde: descarga una copia de vez en cuando.</p>
+      <h3>Tus datos</h3>
+      <p class="small muted">El diario se guarda solo en este móvil, en el almacenamiento del navegador: no se envía a ningún servidor. Si borras los datos del navegador, se pierde: descarga una copia de vez en cuando. La copia es un archivo JSON con tus capturas, incluidas las fotos en miniatura.</p>
       <div class="row">
         <button type="button" class="btn" id="btn-exportar" ${lista.length ? '' : 'disabled'}>Descargar copia</button>
         <label class="btn" for="file-importar">Cargar copia</label>
         <input type="file" id="file-importar" accept="application/json,.json" hidden>
+        <button type="button" class="btn danger" id="btn-borrar-diario" ${lista.length ? '' : 'disabled'}>Borrar todo el diario</button>
       </div>
     </section>
   </div>`;
@@ -935,6 +946,22 @@ export function renderDiario(el, { zonaPreseleccionada = null, alCambiar } = {})
     })
   );
   el.querySelector('#btn-exportar')?.addEventListener('click', () => diario.exportar());
+  el.querySelector('#btn-borrar-diario')?.addEventListener('click', (ev) => {
+    const b = ev.currentTarget;
+    if (b.dataset.confirmar) {
+      diario.borrarTodo();
+      alCambiar && alCambiar('Diario borrado de este móvil');
+    } else {
+      b.dataset.confirmar = '1';
+      b.textContent = '¿Seguro? Pulsa otra vez para borrarlo todo';
+      setTimeout(() => {
+        if (b.isConnected) {
+          delete b.dataset.confirmar;
+          b.textContent = 'Borrar todo el diario';
+        }
+      }, 4000);
+    }
+  });
   el.querySelector('#file-importar')?.addEventListener('change', async (ev) => {
     const f = ev.target.files?.[0];
     if (!f) return;
