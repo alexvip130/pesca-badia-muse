@@ -22,4 +22,4 @@ Las normas están resumidas con enlace a su fuente oficial y fecha de revisión.
 - Fotos de especies: [Wikimedia Commons](https://commons.wikimedia.org). El autor y la licencia de cada foto aparecen en su ficha.
 - Normativa: BOIB, BOE, Govern de les Illes Balears y Autoridad Portuaria de Baleares (enlaces en cada punto).
 
-Revisión de datos: 10/12/2026 (84 zonas).
+Revisión de datos: 10/12/2026 (121 zonas).
