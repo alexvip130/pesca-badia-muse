@@ -156,6 +156,14 @@ export const AVISOS = {
 export const esRecomendable = (z) =>
   Boolean(z) && !z.sin_datos_pesca && !['prohibido', 'puerto', 'verificar'].includes(z.aviso);
 
+/** Estado de verificación de una zona: verificada, pendiente o prohibida. */
+export function estadoVerificacion(z) {
+  if (!z) return '';
+  if (z.aviso === 'prohibido') return 'Prohibida';
+  if (z.sin_datos_pesca || z.aviso === 'verificar' || z.confianza === 'baja') return 'Pendiente de contrastar';
+  return 'Verificada';
+}
+
 /** Etiqueta corta del estado de una zona, para selectores y listas. */
 export function etiquetaEstadoZona(z) {
   if (!z) return '';
