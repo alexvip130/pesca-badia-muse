@@ -36,7 +36,8 @@ assert.ok(legalesJueves.length > 0);
 assert.ok(legalesJueves.every((z) => !['prohibido', 'puerto', 'verificar'].includes(z.aviso)));
 assert.ok(!legalesJueves.some((z) => z.dias_badia));
 const legalesViernes = filtrarZonas(zonas, f({ legalAhora: true }), viernes);
-assert.ok(legalesViernes.length > legalesJueves.length);
+assert.ok(legalesViernes.some((z) => z.dias_badia) && !legalesJueves.some((z) => z.dias_badia));
+assert.ok(!legalesViernes.some((z) => z.id === 'cala-torta')); // Llevant: el viernes no es día hábil
 
 // Distancia y orden por cercanía desde Palma.
 const cerca = filtrarZonas(zonas, f({ posicion: { lat: 39.5696, lon: 2.6502 }, distanciaMaxKm: 5 }));
