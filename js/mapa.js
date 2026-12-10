@@ -13,6 +13,7 @@ let capaPosidonia = null;
 let marcadorYo = null;
 const marcadores = new Map();
 let activo = null;
+let ultimasZonas = null; // para repintar al cambiar el zoom (agrupación)
 
 
 const ICONOS = {
@@ -76,6 +77,7 @@ export function iniciarMapa(el, { reservas, puertos = [], alElegirZona }) {
   }
   capaZonas = L().layerGroup().addTo(mapa);
   mapa.on('click', () => alElegirZona && alElegirZona(null));
+  mapa.on('zoomend', () => { if (ultimasZonas) pintarZonas(ultimasZonas.zonas, ultimasZonas.estado, ultimasZonas.alElegir); });
   return mapa;
 }
 
@@ -121,9 +123,41 @@ function popupReserva(p) {
 /** Pinta los marcadores de las zonas; `estado` da por id el color de la nota (buena, regular, mala o bloqueada). */
 export function pintarZonas(zonas, estado = {}, alElegir) {
   if (!mapa || !capaZonas) return;
+  ultimasZonas = { zonas, estado, alElegir };
   capaZonas.clearLayers();
   marcadores.clear();
-  for (const z of zonas) {
+  // Con Mallorca entera a la vista, los marcadores cercanos se agrupan en un contador;
+  // al acercar (zoom 12+) cada zona vuelve a tener su marcador. La activa nunca se agrupa.
+  let visibles = zonas;
+  if (mapa.getZoom() <= 11 && zonas.length > 1) {
+    const celdas = new Map();
+    for (const z of zonas) {
+      if (z.id === activo) continue;
+      const pt = mapa.latLngToContainerPoint([z.lat, z.lon]);
+      const clave = `${Math.floor(pt.x / 72)}:${Math.floor(pt.y / 72)}`;
+      if (!celdas.has(clave)) celdas.set(clave, []);
+      celdas.get(clave).push(z);
+    }
+    visibles = zonas.filter((z) => z.id === activo);
+    for (const grupo of celdas.values()) {
+      if (grupo.length === 1) { visibles.push(grupo[0]); continue; }
+      const lat = grupo.reduce((a, z) => a + z.lat, 0) / grupo.length;
+      const lon = grupo.reduce((a, z) => a + z.lon, 0) / grupo.length;
+      const icono = L().divIcon({
+        className: '',
+        html: `<div class="mk grupo" title="${grupo.length} zonas: toca para acercar">${grupo.length}</div>`,
+        iconSize: [36, 36],
+        iconAnchor: [18, 18],
+      });
+      const m = L().marker([lat, lon], { icon: icono, keyboard: true, title: `${grupo.length} zonas`, riseOnHover: true });
+      m.on('click', (ev) => {
+        L().DomEvent.stopPropagation(ev);
+        mapa.flyTo([lat, lon], Math.min(mapa.getZoom() + 2, 14), { duration: 0.6 });
+      });
+      m.addTo(capaZonas);
+    }
+  }
+  for (const z of visibles) {
     const s = estado[z.id] || '';
     const icono = L().divIcon({
       className: '',
@@ -144,6 +178,13 @@ export function pintarZonas(zonas, estado = {}, alElegir) {
 export function marcarActivo(id, zonas, estado, alElegir) {
   activo = id;
   pintarZonas(zonas, estado, alElegir);
+}
+
+/** Encuadra el mapa en un conjunto de zonas (los resultados de los filtros). */
+export function encuadrar(zonas) {
+  if (!mapa || !zonas.length) return;
+  if (zonas.length === 1) return centrarEn(zonas[0].lat, zonas[0].lon, 14);
+  mapa.flyToBounds(L().latLngBounds(zonas.map((z) => [z.lat, z.lon])), { padding: [40, 40], maxZoom: 14, duration: 0.6 });
 }
 
 export function centrarEn(lat, lon, zoom = 15) {

@@ -50,6 +50,55 @@
         <label class="toggle"><input type="checkbox" id="capa-posidonia"> Posidonia</label>
         <label class="toggle"><input type="checkbox" id="capa-bati"> Profundidad</label>
       </div>
+      <div class="map-panel" id="panel-mapa">
+        <div class="map-panel-cab">
+          <label class="sr" for="buscar-zona">Buscar zona, municipio o especie</label>
+          <input type="search" id="buscar-zona" placeholder="Buscar zona, municipio o especie…" autocomplete="off">
+          <button type="button" class="btn" id="btn-filtros" aria-expanded="false" aria-controls="filtros-mapa">Filtros</button>
+        </div>
+        <div id="filtros-mapa" hidden>
+          <div class="filtros-grid">
+            <div class="field"><label for="f-tecnica">Técnica</label><select id="f-tecnica"><option value="">Todas</option></select></div>
+            <div class="field"><label for="f-municipio">Municipio</label><select id="f-municipio"><option value="">Todos</option></select></div>
+            <div class="field"><label for="f-tipo">Tipo de costa</label><select id="f-tipo"><option value="">Todos</option></select></div>
+            <div class="field"><label for="f-especie">Especie</label><select id="f-especie"><option value="">Todas</option></select></div>
+            <div class="field"><label for="f-nivel">Nivel</label><select id="f-nivel">
+              <option value="">Todos</option><option value="principiantes">Para principiantes</option>
+              <option value="facil">Fácil</option><option value="media">Media</option><option value="dificil">Difícil</option>
+            </select></div>
+            <div class="field"><label for="f-distancia">Distancia</label><select id="f-distancia">
+              <option value="0">Sin límite</option><option value="5">Hasta 5 km</option><option value="10">Hasta 10 km</option>
+              <option value="20">Hasta 20 km</option><option value="50">Hasta 50 km</option>
+            </select></div>
+          </div>
+          <div class="row">
+            <label class="toggle"><input type="checkbox" id="f-legal"> Legal ahora</label>
+            <label class="toggle"><input type="checkbox" id="f-acceso"> Acceso documentado</label>
+            <button type="button" class="btn" id="btn-cerca">Ordenar por cercanía</button>
+          </div>
+          <p class="small muted" id="nota-distancia">La distancia necesita tu ubicación; si no la compartes, elige municipio.</p>
+          <div class="row map-panel-acciones">
+            <strong id="cuenta-zonas" aria-live="polite"></strong>
+            <button type="button" class="btn" id="btn-encuadrar">Ver resultados</button>
+            <button type="button" class="btn" id="btn-limpiar-filtros" hidden>Limpiar filtros</button>
+          </div>
+          <ul class="lista-zonas" id="lista-zonas"></ul>
+          <details class="leyenda-mapa">
+            <summary>Leyenda</summary>
+            <ul>
+              <li><span class="mk-mini s-buena"></span> Nota buena ahora</li>
+              <li><span class="mk-mini s-regular"></span> Nota regular</li>
+              <li><span class="mk-mini s-mala"></span> Nota mala</li>
+              <li><span class="mk-mini s-bloqueada"></span> Ahora no se puede (día u horario)</li>
+              <li><span class="mk-mini prohibido">✕</span> Prohibido pescar</li>
+              <li><span class="mk-mini sin-datos"></span> Sin datos de pesca</li>
+              <li><span class="mk-fav-mini">★</span> En Mis sitios</li>
+              <li><span class="mk-mini grupo">12</span> Grupo de zonas: toca para acercar</li>
+            </ul>
+            <p class="small muted">El icono indica el tipo de costa: escollera, roca, playa, cala, cabo o paseo.</p>
+          </details>
+        </div>
+      </div>
       <div class="map-nota" id="nota-capa" hidden></div>
       <button type="button" class="fab" id="btn-aqui">
         <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3.2" fill="currentColor"/><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2"/><path d="M12 1v3M12 20v3M1 12h3M20 12h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>

@@ -422,6 +422,7 @@ function renderZonaProhibida(z) {
     ${alternativas.length ? `<section class="card stack" style="gap:8px"><h3>Alternativas cercanas donde sí se puede</h3>
       <div class="row">${alternativas.map(({ x, d }) => `<button type="button" class="chip" data-zona="${esc(x.id)}">${esc(x.nombre.split(' (')[0])} · ${num(d, d < 10 ? 1 : 0)} km</button>`).join('')}</div>
       <p class="small muted">Zonas recomendables y legales ahora según los datos de la app. Revisa su ficha antes de ir.</p></section>` : ''}
+    <div class="row"><button type="button" class="btn" data-copiar-enlace="${esc(z.id)}">Copiar enlace de esta zona</button></div>
     <p class="disclaimer">Esta zona se muestra en el mapa solo para que sepas que aquí no se puede pescar. La app no la recomienda ni la puntúa.</p>`;
 }
 
@@ -471,7 +472,7 @@ export function renderZona(z, { alApuntar }) {
       <h2>${esc(z.nombre)}</h2>
       ${z.nombre_ca && z.nombre_ca !== z.nombre ? `<span class="muted">${esc(z.nombre_ca)}</span>` : ''}
       <div class="row">${badge(z.confianza)}${(z.tecnicas || []).map((t) => `<span class="chip tec">${esc(TECNICAS[t] || t)}</span>`).join('')}</div>
-      <div class="row"><button type="button" class="btn fav" data-fav="${esc(z.id)}" aria-pressed="${esFavorito(z.id)}">${esFavorito(z.id) ? '★ En Mis sitios' : '☆ Guardar en Mis sitios'}</button></div>
+      <div class="row"><button type="button" class="btn fav" data-fav="${esc(z.id)}" aria-pressed="${esFavorito(z.id)}">${esFavorito(z.id) ? '★ En Mis sitios' : '☆ Guardar en Mis sitios'}</button><button type="button" class="btn" data-copiar-enlace="${esc(z.id)}">Copiar enlace</button></div>
     </div>
     ${z.sin_datos_pesca && z.aviso !== 'prohibido' ? `<div class="callout c-info"><strong>Todavía sin datos de pesca</strong><span>No hemos encontrado información fiable de pesca en este sitio. Te mostramos el mar, el viento y una nota general por técnica, pero la app no lo recomienda.${envioDisponible() ? ' Si pescas aquí, cuéntalo y ayudarás a completarlo.' : ''}</span></div>` : ''}
     ${(() => { const l = legalidadAhora(z); const clase = l.nivel === 'legal' ? 'c-ok' : l.nivel === 'no-ahora' ? 'c-bad' : 'c-warn'; return `<div class="callout ${clase}"><strong>Legalidad ahora</strong><span>${esc(l.texto)}</span></div>`; })()}
