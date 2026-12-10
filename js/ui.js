@@ -147,6 +147,25 @@ export const AVISOS = {
   verificar: ['c-warn', 'Revisa las normas del lugar'],
 };
 
+/**
+ * ¿Puede la app recomendar esta zona? No si está prohibida, si no tiene datos de pesca,
+ * si sus normas están sin contrastar o si el punto está junto a un puerto (donde el
+ * sitio exacto permitido es fácil de confundir). Esas zonas siguen en el mapa, con su
+ * aviso, pero nunca en recomendaciones, rankings ni listas para principiantes.
+ */
+export const esRecomendable = (z) =>
+  Boolean(z) && !z.sin_datos_pesca && !['prohibido', 'puerto', 'verificar'].includes(z.aviso);
+
+/** Etiqueta corta del estado de una zona, para selectores y listas. */
+export function etiquetaEstadoZona(z) {
+  if (!z) return '';
+  if (z.aviso === 'prohibido') return 'prohibido pescar';
+  if (z.sin_datos_pesca) return 'sin datos de pesca';
+  if (z.aviso === 'verificar') return 'normas sin contrastar';
+  if (z.aviso === 'puerto') return 'junto a un puerto';
+  return '';
+}
+
 /** Restricciones que dependen del día y la hora (calculadas en el móvil). */
 const FMT_RESTRICCION = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Madrid', weekday: 'short', month: 'numeric', day: 'numeric', hour: 'numeric', hourCycle: 'h23' });
 export function restriccionAhora(z, d = new Date()) {
@@ -157,10 +176,31 @@ export function restriccionAhora(z, d = new Date()) {
   const hora = Number(v('hour'));
   if (z.aviso === 'prohibido') return { nivel: 'rojo', texto: 'Prohibido pescar' };
   if (z.dias_badia && ['Mon', 'Wed', 'Thu'].includes(dia))
-    return { nivel: 'rojo', texto: 'Hoy no se puede desde tierra (reserva de la bahía: lunes, miércoles y jueves no festivos; la potera sí)' };
+    return { nivel: 'rojo', texto: 'Hoy no se puede desde tierra, salvo que sea festivo (reserva de la bahía de Palma: solo martes, viernes, sábados, domingos y festivos; la potera sí)' };
+  if (z.dias_llevant && ['Mon', 'Wed', 'Fri'].includes(dia))
+    return { nivel: 'rojo', texto: 'Hoy no se puede desde tierra, salvo que sea festivo (reserva de Llevant: solo martes, jueves, sábados, domingos y festivos, de sol a sol)' };
   if ((z.playa || z.tipo === 'playa') && mes >= 5 && mes <= 9 && hora >= 7 && hora < 22)
-    return { nivel: 'rojo', texto: 'Ahora no: en la playa está prohibido pescar de 7:00 a 22:00 hasta el 30 de septiembre' };
+    return { nivel: 'rojo', texto: 'Ahora no: en las playas está prohibido pescar de 7:00 a 22:00 del 1 de mayo al 30 de septiembre' };
   return null;
+}
+
+/**
+ * Legalidad de una zona en un momento dado, para enseñarla de un vistazo:
+ * { nivel: 'prohibido'|'no-ahora'|'sin-contrastar'|'solo-fuera'|'legal', texto }.
+ * «Legal» siempre es según los datos de la app: manda la norma y la señalización.
+ */
+export function legalidadAhora(z, d = new Date()) {
+  if (z.aviso === 'prohibido') return { nivel: 'prohibido', texto: 'Prohibido pescar aquí' };
+  const r = restriccionAhora(z, d);
+  if (r && r.nivel === 'rojo') return { nivel: 'no-ahora', texto: `No legal ahora: ${r.texto}` };
+  if (z.aviso === 'verificar') return { nivel: 'sin-contrastar', texto: 'Normas sin contrastar: revísalas antes de pescar' };
+  if (z.aviso === 'puerto') return { nivel: 'solo-fuera', texto: 'Legal solo fuera de la instalación portuaria y de su canal de acceso' };
+  if ((z.playa || z.tipo === 'playa')) {
+    const { mes } = mesDiaMadrid(d);
+    if (mes >= 5 && mes <= 9)
+      return { nivel: 'legal', texto: 'Legal ahora según la app. En temporada de baño (1 may–30 sep) solo de 22:00 a 7:00 y a más de 100 m de bañistas' };
+  }
+  return { nivel: 'legal', texto: 'Legal hoy según los datos de la app (licencia y tallas aparte)' };
 }
 export const TIPOS_ZONA = {
   escollera: 'Escollera',

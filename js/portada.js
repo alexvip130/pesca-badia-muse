@@ -4,7 +4,7 @@ import { estado, zonaPorId } from './estado.js';
 import { esc, num, horaCorta, TECNICAS, restriccionAhora } from './ui.js';
 import { indiceAhora, rumbo } from './tiempo.js';
 import { puntuar, mejoresZonas } from './puntuacion.js';
-import { notaHtml } from './resumen.js';
+import { notaHtml, AYUDA_NOTA } from './resumen.js';
 import { favoritos } from './favoritos.js';
 
 const TORMENTA = new Set([95, 96, 99]);
@@ -80,6 +80,7 @@ export function htmlPortada() {
     ${recs.length
       ? `<ul class="lista-portada">${recs.map(({ z }) => tarjetaPortada(z)).join('')}</ul>`
       : `<p class="small">Hoy no hay zonas recomendables para ${esc(tecnica)}. Prueba otra técnica o mira mañana.</p>`}
+    <p class="muted small">${AYUDA_NOTA} Solo se recomiendan zonas con datos y normas contrastadas, lejos de puertos y legales ahora.</p>
     ${favs.length ? '' : '<p class="muted small">★ Guarda tus sitios con «Guardar en Mis sitios» en la ficha de cada zona y saldrán aquí arriba.</p>'}
   </section>`;
   return `${misSitios}${recomendadasHtml}<a href="#mapa" class="ver-mas">Ver otras zonas →</a>`;

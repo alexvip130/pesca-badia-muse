@@ -1,6 +1,8 @@
 # Pesca Badia
 
-App web gratuita, instalable en el móvil, para la pesca recreativa desde costa en Palma y alrededores (Mallorca): mapa de zonas y reservas marinas, previsión de viento y mar, guía de especies, normas y diario de capturas.
+App web gratuita, instalable en el móvil, para la pesca recreativa desde costa en Mallorca: mapa de zonas y reservas marinas de toda la isla, previsión diaria de viento y mar centrada en la bahía de Palma, guía de especies, normas y diario de capturas.
+
+Las zonas prohibidas, sin datos, con normas sin contrastar o junto a un puerto se muestran en el mapa con su aviso, pero la app nunca las recomienda, las puntúa como destino ni las incluye en rankings o listas para principiantes.
 
 **Abrir la app:** https://alexvip130.github.io/pesca-badia/
 

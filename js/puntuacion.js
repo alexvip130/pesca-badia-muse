@@ -4,7 +4,7 @@
 // Luz, lluvia y temporada siguen como datos sueltos (esHoraDorada, especiesEnTemporada), fuera del número.
 import { evaluar, encajaTecnica, indiceAhora, limitesOla, rumbo, TEXTO_EXPOSICION } from './tiempo.js';
 import { sol } from './astro.js';
-import { restriccionAhora, num } from './ui.js';
+import { restriccionAhora, num, esRecomendable } from './ui.js';
 import { estado } from './estado.js';
 
 export const HORAS_VISIBLES = Array.from({ length: 24 }, (_, h) => h); // las 24 horas, madrugada incluida
@@ -111,7 +111,7 @@ export function puntuar(zona, serie, k, tecnica) {
     aviso = 'Tormenta: con una caña de carbono en la mano, mejor no salir.';
   }
   const precaucion = textoAviso(zona, h, ev.semaforo);
-  return { total, palabra: palabraNota(total), factores, etiquetas, precaucion, bloqueo, aviso, semaforo: ev.semaforo };
+  return { total, palabra: palabraNota(total), factores, etiquetas, precaucion, bloqueo, aviso, semaforo: ev.semaforo, desempate: ev.puntos };
 }
 
 /** Color del marcador de una zona en el mapa: el de su nota, o 'bloqueada' si ahora no se puede pescar. */
@@ -137,9 +137,9 @@ export function tablaPuntuaciones({ tecnica, zonaId = null }) {
 function calcularTabla({ tecnica, zonaId }) {
   const puntos = estado.tiempo.puntos;
   const indices = estado.zonas
-    // Sin zona elegida, la "mejor zona" nunca es un punto junto a un puerto (dentro se prohíbe pescar)
-    // ni una zona donde la técnica no encaja.
-    .filter((z) => z.aviso !== 'prohibido' && (zonaId ? z.id === zonaId : z.aviso !== 'puerto' && !z.sin_datos_pesca && encajaTecnica(z, tecnica)))
+    // Sin zona elegida, la "mejor zona" solo sale de zonas recomendables (nunca prohibidas,
+    // sin datos, sin contrastar ni junto a un puerto) donde encaja la técnica.
+    .filter((z) => z.aviso !== 'prohibido' && (zonaId ? z.id === zonaId : esRecomendable(z) && encajaTecnica(z, tecnica)))
     .map((z) => ({ z, i: puntos.findIndex((p) => p.id === z.id) }))
     .filter((x) => x.i >= 0);
   const base = estado.series[0];
@@ -159,7 +159,8 @@ function calcularTabla({ tecnica, zonaId }) {
         const kz = serie[k] && serie[k].t === h.t ? k : indiceAhora(serie, h.t);
         const p = puntuar(z, serie, kz, tecnica);
         if (p.bloqueo && !zonaId) continue;
-        if (!mejor || (p.bloqueo ? -1 : p.total) > (mejor.p.bloqueo ? -1 : mejor.p.total)) mejor = { z, p };
+        const clave = (q) => (q.bloqueo ? -1 : q.total * 1000 + (q.desempate || 0));
+        if (!mejor || clave(p) > clave(mejor.p)) mejor = { z, p };
       }
     }
     dias.get(fecha).celdas.push({ hora, ms: h.t, pasada, total: mejor && !mejor.p.bloqueo ? mejor.p.total : null, zona: mejor?.z || null, detalle: mejor?.p || null });
@@ -182,7 +183,7 @@ export function mejoresZonas(ms, tecnica, { limite = 4 } = {}) {
   if (!estado.series || !estado.tiempo) return [];
   const puntos = estado.tiempo.puntos;
   return estado.zonas
-    .filter((z) => z.aviso !== 'prohibido' && z.aviso !== 'puerto' && !z.sin_datos_pesca && encajaTecnica(z, tecnica))
+    .filter((z) => esRecomendable(z) && encajaTecnica(z, tecnica))
     .map((z) => {
       const i = puntos.findIndex((p) => p.id === z.id);
       if (i < 0) return null;
@@ -191,6 +192,7 @@ export function mejoresZonas(ms, tecnica, { limite = 4 } = {}) {
       return { z, p: puntuar(z, serie, k, tecnica) };
     })
     .filter((x) => x && !x.p.bloqueo)
-    .sort((a, b) => b.p.total - a.p.total)
+    // A igual nota entera, desempata el encaje fino de olas y viento (sin cambiar la nota que se ve).
+    .sort((a, b) => b.p.total - a.p.total || (b.p.desempate || 0) - (a.p.desempate || 0) || a.z.nombre.localeCompare(b.z.nombre, 'es'))
     .slice(0, limite);
 }

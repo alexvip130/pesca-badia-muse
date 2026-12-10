@@ -1,7 +1,7 @@
 // Guía «Elegir sitio»: qué buscar en un sitio y qué sitios van para qué especies.
 // Mezcla consejos con fuente (blog local y guías) con un recuento hecho con las zonas y especies de la app.
 import { estado, especiePorNombre } from './estado.js';
-import { esc, enlace, TECNICAS, TIPOS_ZONA } from './ui.js';
+import { esc, enlace, TECNICAS, TIPOS_ZONA, esRecomendable } from './ui.js';
 
 const BLOG = 'http://lugaresdepescamallorca.weebly.com';
 
@@ -59,7 +59,7 @@ export function recuentoPorTipo(zonas = estado.zonas || []) {
 
 /** Para una especie: zonas de la app donde la citan sus fuentes. */
 function zonasDeEspecie(id, zonas = estado.zonas || []) {
-  return zonas.filter((z) => z.aviso !== 'prohibido' && (z.especies || []).some((e) => especiePorNombre(e.especie)?.id === id));
+  return zonas.filter((z) => esRecomendable(z) && (z.especies || []).some((e) => especiePorNombre(e.especie)?.id === id));
 }
 
 const primeraFrase = (t) => String(t || '').split(/(?<=\.)\s/)[0];

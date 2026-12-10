@@ -10,11 +10,11 @@ import { htmlPortada, avisoTormenta } from './portada.js';
 import { indiceHoraElegida, tituloHora, htmlTiraHoras, htmlMetricas } from './horas.js';
 import { olaEnPuesto, estadoAgua } from './estimaciones.js';
 import { esFavorito } from './favoritos.js';
-import { esc, num, hora, horaCorta, fechaLarga, fechaCorta, enlace, badge, TECNICAS, TIPOS_ZONA, MESES_LARGOS, mesActual, mesDiaMadrid, plano, safeUrl, AVISOS, restriccionAhora, enTemporada } from './ui.js';
+import { esc, num, hora, horaCorta, fechaLarga, fechaCorta, enlace, badge, TECNICAS, TIPOS_ZONA, MESES_LARGOS, mesActual, mesDiaMadrid, plano, safeUrl, AVISOS, restriccionAhora, enTemporada, esRecomendable, legalidadAhora, etiquetaEstadoZona } from './ui.js';
 import { rumbo, indiceAhora, evaluar, TEXTO_SEMAFORO, TEXTO_EXPOSICION } from './tiempo.js';
 import { sol, luna, iconoLuna } from './astro.js';
 import * as diario from './diario.js';
-import { tablaPuntuaciones, mejoresZonas, HORAS_VISIBLES, puntuar, claseNota, esHoraDorada, compararRanking } from './puntuacion.js';
+import { tablaPuntuaciones, mejoresZonas, HORAS_VISIBLES, puntuar, claseNota, esHoraDorada } from './puntuacion.js';
 import { cargarFoto, montarMedidor, pesoEstimado, identificar, iaDisponible } from './captura.js';
 
 const TECNICAS_HOY = ['spinning', 'lrf', 'corcho', 'eging', 'surfcasting'];
@@ -67,7 +67,7 @@ export function renderHoy(el, { alRecargar, alAbrirZona, alAbrirEspecie, alRefre
   let html = `<div class="wrap">
     <div class="section-head">
       <div class="stack" style="gap:2px">
-        <span class="eyebrow">Bahía de Palma</span>
+        <span class="eyebrow">Mallorca · previsión centrada en la bahía de Palma</span>
         <h2>${esc(fecha.charAt(0).toUpperCase() + fecha.slice(1))}</h2>
       </div>
       <button class="btn" type="button" data-accion="recargar">${estado.cargandoTiempo ? 'Cargando…' : 'Actualizar'}</button>
@@ -151,23 +151,27 @@ export function renderHoy(el, { alRecargar, alAbrirZona, alAbrirEspecie, alRefre
     const ev = evaluacionesActuales();
     const cuando = new Date(instanteMomento());
     const orden = estado.zonas
-      .filter((z) => ev[z.id] && z.aviso !== 'prohibido')
-      .map((z) => ({ z, e: ev[z.id], r: restriccionAhora(z, cuando) }))
-      .sort(compararRanking(estado.tecnica));
-    const prohibidas = estado.zonas.filter((z) => z.aviso === 'prohibido').length;
+      .filter((z) => ev[z.id] && esRecomendable(z))
+      .map((z) => {
+        const serie = serieZona(z.id);
+        return { z, e: ev[z.id], r: restriccionAhora(z, cuando), p: serie ? puntuar(z, serie, indiceAhora(serie, cuando.getTime()), estado.tecnica) : null };
+      })
+      .filter(({ r, p }) => !(r && r.nivel === 'rojo') && !(p && p.bloqueo))
+      .sort((a, b) => (b.e.tieneTecnica - a.e.tieneTecnica) || (b.p?.total || 0) - (a.p?.total || 0) || (b.p?.desempate || 0) - (a.p?.desempate || 0) || a.z.nombre.localeCompare(b.z.nombre, 'es'));
+    const excluidas = estado.zonas.filter((z) => !esRecomendable(z)).length;
     const visibles = orden.slice(0, 10);
     html += `<ol class="ranking">
       ${visibles
-        .map(({ z, e, r }, i) => `<li><button type="button" class="rank-item" data-zona="${esc(z.id)}">
+        .map(({ z, e, r, p: nota }, i) => `<li><button type="button" class="rank-item" data-zona="${esc(z.id)}">
           <span class="rank-n">${i + 1}</span>
           <span class="rank-name">${esc(z.nombre)} <span class="muted small">· ${esc(z.municipio || '')}</span></span>
           <span class="pill s-${e.semaforo}">${esc(TEXTO_SEMAFORO[e.semaforo])}</span>
-          <span class="fitbar" aria-label="Encaje ${e.puntos} de 100"><span style="width:${e.puntos}%"></span></span>
+          ${notaHtml(nota)}
           <span class="rank-why">${esc(textoCondicion(e.h, e.exp))}${e.tieneTecnica ? '' : ' · técnica poco habitual aquí'}${r ? `<br><strong style="color:var(--${r.nivel === 'rojo' ? 'bad' : 'warn'}-txt)">${esc(r.texto)}</strong>` : ''}</span>
         </button></li>`)
         .join('')}
     </ol>
-    <p class="muted small">Orden según la previsión y la orientación de cada costa. Es un criterio orientativo de la app, no oficial: mira siempre el mar antes de ponerte en la roca.${prohibidas ? ` No se incluyen ${prohibidas} zonas donde está prohibido pescar.` : ''}</p>`;
+    <p class="muted small">${AYUDA_NOTA} Orden según la previsión y la orientación de cada costa; a igual nota desempata el encaje fino de olas y viento. Mira siempre el mar antes de ponerte en la roca.${excluidas ? ` No se incluyen ${excluidas} zonas prohibidas, sin datos, sin contrastar o junto a un puerto, ni las que a esa hora no son legales.` : ''}</p>`;
   }
   html += `</section>`;
 
@@ -305,7 +309,7 @@ function seccionCerca() {
   const cabecera = `<div class="section-head"><h3>Cerca de ti</h3>${estado.tiempo ? `<span class="muted small">Previsión de las ${hora(new Date(estado.tiempo.ts))}</span>` : ''}</div>`;
   if (!c || c.error) {
     return `<section class="card" id="cerca">${cabecera}
-      <p class="small">Mira cómo están ahora mismo las 3 zonas más cercanas a ti: viento, ola, agua, semáforo y nota para tu técnica.</p>
+      <p class="small">Mira cómo están ahora mismo las 3 zonas recomendables más cercanas a ti (sin prohibidas, sin datos, sin contrastar ni junto a un puerto): viento, ola, agua, semáforo y nota para tu técnica.</p>
       ${c?.error ? `<div class="callout c-warn"><span>${esc(c.error)}</span></div>` : ''}
       <div class="row"><button type="button" class="btn primary" data-cerca>Ver las 3 zonas más cercanas</button></div>
       <p class="muted small">Tu ubicación se usa solo en el móvil y no se guarda.</p>
@@ -313,6 +317,7 @@ function seccionCerca() {
   }
   if (!estado.series) return `<section class="card" id="cerca">${cabecera}<div class="vacio">Hace falta la previsión para ver las condiciones.</div></section>`;
   const cercanas = estado.zonas
+    .filter((z) => esRecomendable(z) && restriccionAhora(z)?.nivel !== 'rojo')
     .map((z) => ({ z, d: distanciaKm(c.lat, c.lon, z.lat, z.lon) }))
     .sort((a, b) => a.d - b.d)
     .slice(0, 3);
@@ -339,7 +344,7 @@ function seccionPuntuacion() {
   const zonasSel = estado.zonas.filter((z) => z.aviso !== 'prohibido');
   let html = `<div class="row">
       <div class="field" style="flex:1 1 220px"><label for="sel-zona-puntos">Dónde</label>
-        <select id="sel-zona-puntos"><option value="">La mejor zona en cada hora (sin puertos)</option>${zonasSel.map((z) => `<option value="${esc(z.id)}" ${estado.zonaPuntos === z.id ? 'selected' : ''}>${esc(z.nombre)}</option>`).join('')}</select>
+        <select id="sel-zona-puntos"><option value="">La mejor zona en cada hora (sin puertos)</option>${zonasSel.map((z) => `<option value="${esc(z.id)}" ${estado.zonaPuntos === z.id ? 'selected' : ''}>${esc(z.nombre)}${etiquetaEstadoZona(z) ? ` (${esc(etiquetaEstadoZona(z))})` : ''}</option>`).join('')}</select>
       </div>
     </div>
     <ul class="list">${tabla
@@ -394,13 +399,40 @@ function detalleHora(tabla) {
 }
 
 // ---------- FICHA DE ZONA ----------
+/** Ficha de una zona prohibida: solo motivo, norma y alternativa legal cercana. Nada que parezca una recomendación. */
+function renderZonaProhibida(z) {
+  const alternativas = estado.zonas
+    .filter((x) => x.id !== z.id && esRecomendable(x) && restriccionAhora(x)?.nivel !== 'rojo')
+    .map((x) => ({ x, d: distanciaKm(z.lat, z.lon, x.lat, x.lon) }))
+    .sort((a, b) => a.d - b.d)
+    .slice(0, 2);
+  return `
+    <div class="stack" style="gap:6px;padding-right:40px">
+      <span class="eyebrow">${esc(TIPOS_ZONA[z.tipo] || z.tipo || 'Zona')} · ${esc(z.municipio || '')}</span>
+      <h2>${esc(z.nombre)}</h2>
+      ${z.nombre_ca && z.nombre_ca !== z.nombre ? `<span class="muted">${esc(z.nombre_ca)}</span>` : ''}
+      <div class="row"><span class="pill s-rojo">Prohibido pescar aquí</span>${badge(z.confianza)}</div>
+    </div>
+    <div class="callout c-bad"><strong>Prohibido pescar aquí</strong>
+      <span>${esc(z.restricciones || 'En este sitio no está permitida la pesca recreativa desde costa.')}</span>
+      ${z.restricciones_url ? enlace(z.restricciones_url, 'Ver norma oficial') : ''}
+      ${estado.meta?.zonas ? `<span class="small muted">Datos revisados el ${esc(estado.meta.zonas)}. Si hay diferencias, manda la norma oficial y la señalización del lugar.</span>` : ''}
+    </div>
+    ${htmlAvisosZona(z)}
+    ${alternativas.length ? `<section class="card stack" style="gap:8px"><h3>Alternativas cercanas donde sí se puede</h3>
+      <div class="row">${alternativas.map(({ x, d }) => `<button type="button" class="chip" data-zona="${esc(x.id)}">${esc(x.nombre.split(' (')[0])} · ${num(d, d < 10 ? 1 : 0)} km</button>`).join('')}</div>
+      <p class="small muted">Zonas recomendables y legales ahora según los datos de la app. Revisa su ficha antes de ir.</p></section>` : ''}
+    <p class="disclaimer">Esta zona se muestra en el mapa solo para que sepas que aquí no se puede pescar. La app no la recomienda ni la puntúa.</p>`;
+}
+
 export function renderZona(z, { alApuntar }) {
+  if (z.aviso === 'prohibido') return renderZonaProhibida(z);
   const s = serieZona(z.id);
   let ahoraHtml = '';
   if (s) {
     const h = s[indiceAhora(s)];
     const filas = TECNICAS_HOY.filter((t) => !z.tecnicas?.length || z.tecnicas.includes(t))
-      .map((t) => ({ t, e: evaluar(z, h, t) }));
+      .map((t) => ({ t, e: evaluar(z, h, t), p: puntuar(z, s, indiceAhora(s), t) }));
     const exp = filas[0]?.e.exp;
     const op = olaEnPuesto(z, h);
     const ag = estadoAgua(z, s, indiceAhora(s));
@@ -411,7 +443,8 @@ export function renderZona(z, { alApuntar }) {
       ${exp ? `<p class="muted small">El viento le entra ${esc(TEXTO_EXPOSICION[exp])}.</p>` : ''}
       ${op ? `<p class="small"><strong>Ola en el puesto ≈ ${num(op.altura, 1)} m</strong> <span class="muted">(estimación; en mar abierto ${num(h.ola, 1)} m${ro ? ` del ${esc(ro.nombre)}` : ''}, ${op.dif <= 45 ? 'le entra de frente' : op.dif >= 120 ? 'le llega por detrás: costa protegida' : 'le entra de lado'})</span></p>` : ''}
       ${ag ? `<p class="small"><strong>Agua ${ag.estado === 'clara' ? 'probablemente clara' : ag.estado === 'tomada' ? 'probablemente tomada' : 'algo tomada'}</strong> <span class="muted">(estimación: ${num(ag.lluvia, 0)} mm de lluvia${ag.olaMax != null ? ` y ola de hasta ${num(ag.olaMax, 1)} m en el puesto` : ''} en las últimas 24 h)</span></p>` : ''}
-      <div class="row">${filas.map(({ t, e }) => `<span class="pill s-${e.semaforo}" title="${esc(TEXTO_SEMAFORO[e.semaforo])}">${TECNICAS[t]} ${e.puntos}</span>`).join('')}</div>
+      <div class="row">${filas.map(({ t, e, p: nota }) => `<span class="pill s-${e.semaforo}" title="${esc(TEXTO_SEMAFORO[e.semaforo])}">${TECNICAS[t]} ${nota.bloqueo ? '–' : `${nota.total}/10`}</span>`).join('')}</div>
+      <p class="small muted">${AYUDA_NOTA}</p>
     </div>`;
   }
   const r = z.mira != null ? rumbo(z.mira) : null;
@@ -441,7 +474,7 @@ export function renderZona(z, { alApuntar }) {
       <div class="row"><button type="button" class="btn fav" data-fav="${esc(z.id)}" aria-pressed="${esFavorito(z.id)}">${esFavorito(z.id) ? '★ En Mis sitios' : '☆ Guardar en Mis sitios'}</button></div>
     </div>
     ${z.sin_datos_pesca && z.aviso !== 'prohibido' ? `<div class="callout c-info"><strong>Todavía sin datos de pesca</strong><span>No hemos encontrado información fiable de pesca en este sitio. Te mostramos el mar, el viento y una nota general por técnica, pero la app no lo recomienda.${envioDisponible() ? ' Si pescas aquí, cuéntalo y ayudarás a completarlo.' : ''}</span></div>` : ''}
-    ${(() => { const r = restriccionAhora(z); return r && z.aviso !== 'prohibido' ? `<div class="callout ${r.nivel === 'rojo' ? 'c-bad' : 'c-warn'}"><strong>Ahora mismo</strong><span>${esc(r.texto)}</span></div>` : ''; })()}
+    ${(() => { const l = legalidadAhora(z); const clase = l.nivel === 'legal' ? 'c-ok' : l.nivel === 'no-ahora' ? 'c-bad' : 'c-warn'; return `<div class="callout ${clase}"><strong>Legalidad ahora</strong><span>${esc(l.texto)}</span></div>`; })()}
     ${z.restricciones ? `<div class="callout ${(AVISOS[z.aviso] || ['c-warn'])[0]}"><strong>${esc((AVISOS[z.aviso] || [, 'Ojo con las normas'])[1])}</strong><span>${esc(z.restricciones)}</span>${z.restricciones_url ? enlace(z.restricciones_url, 'Ver norma') : ''}</div>` : ''}
     ${htmlAvisosZona(z)}
     ${z.peligros ? `<div class="callout c-warn"><strong>Peligros</strong><span>${esc(z.peligros)}</span></div>` : ''}
@@ -634,7 +667,7 @@ export function renderDiario(el, { zonaPreseleccionada = null, alCambiar } = {})
   const lista = diario.listar();
   const st = diario.estadisticas(lista);
   const ahoraLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
-  const opcionesZona = estado.zonas.map((z) => `<option value="${esc(z.id)}" ${zonaPreseleccionada === z.id ? 'selected' : ''}>${esc(z.nombre)}</option>`).join('');
+  const opcionesZona = estado.zonas.map((z) => `<option value="${esc(z.id)}" ${zonaPreseleccionada === z.id ? 'selected' : ''}>${esc(z.nombre)}${etiquetaEstadoZona(z) ? ` (${esc(etiquetaEstadoZona(z))})` : ''}</option>`).join('');
   const listaEspecies = estado.especies.map((e) => `<option value="${esc(e.nombre)}"></option>`).join('');
   el.innerHTML = `<div class="wrap">
     <div class="stack" style="gap:4px"><span class="eyebrow">Solo en este móvil</span><h2>Diario de capturas</h2></div>
